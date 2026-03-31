@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>WATCHER</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            background: #000;
+            color: #8b0000;
+            font-family: 'Courier New', monospace;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            overflow: hidden;
+            cursor: none;
+            position: relative;
+        }
+        
+        .eyes-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        .eye {
+            width: 70px;
+            height: 70px;
+            background: #111;
+            border-radius: 50%;
+            position: relative;
+            border: 2px solid #8b0000;
+            box-shadow: 0 0 15px rgba(139,0,0,0.7);
+            animation: eyePulse 0.3s infinite alternate;
+        }
+        @keyframes eyePulse {
+            from { box-shadow: 0 0 5px red; }
+            to { box-shadow: 0 0 25px darkred; }
+        }
+        .pupil {
+            width: 30px;
+            height: 30px;
+            background: #8b0000;
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            transition: transform 0.03s ease;
+        }
+        
+        .big-text {
+            font-size: 48px;
+            font-weight: bold;
+            margin: 20px 0;
+            animation: textBlink 0.2s infinite;
+        }
+        @keyframes textBlink {
+            0% { opacity: 1; text-shadow: 0 0 5px red; }
+            100% { opacity: 0.6; text-shadow: 0 0 20px darkred; }
+        }
+        
+        .timer {
+            font-size: 24px;
+            color: #ff4444;
+            margin-top: 20px;
+        }
+        
+        .flash-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: white;
+            z-index: 99999;
+            pointer-events: none;
+            opacity: 0;
+        }
+        
+        .red-flash {
+            position: fixed;
+            color: #ff0000;
+            font-weight: bold;
+            font-size: 28px;
+            z-index: 9999;
+            pointer-events: none;
+            white-space: nowrap;
+            animation: redFade 0.5s forwards;
+            text-shadow: 0 0 10px red;
+        }
+        @keyframes redFade {
+            0% { opacity: 1; transform: scale(0.8); }
+            100% { opacity: 0; transform: scale(1.5); }
+        }
+        
+        .null-msg {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: #000;
+            color: #8b0000;
+            padding: 5px 12px;
+            border-left: 3px solid #8b0000;
+            font-size: 12px;
+            z-index: 1000;
+            animation: slideLeft 0.2s ease-out;
+        }
+        @keyframes slideLeft {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        .popup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 280px;
+            background: #000;
+            border: 3px solid #8b0000;
+            border-radius: 10px;
+            padding: 20px;
+            z-index: 20000;
+            text-align: center;
+            animation: popIn 0.2s;
+            box-shadow: 0 0 30px rgba(139,0,0,0.5);
+        }
+        @keyframes popIn {
+            from { transform: translate(-50%, -50%) scale(0.8); opacity: 0; }
+            to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        
+        .noise {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-radial-gradient(circle at 50% 50%, rgba(0,0,0,0.9), rgba(139,0,0,0.05) 1px);
+            pointer-events: none;
+            z-index: 10;
+            animation: staticNoise 0.05s infinite;
+        }
+        @keyframes staticNoise {
+            0% { opacity: 0.2; }
+            100% { opacity: 0.4; }
+        }
+        
+        .shake {
+            animation: shake 0.1s infinite;
+        }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px); }
+            25% { transform: translate(-1px, -1px); }
+            50% { transform: translate(-1px, 1px); }
+            75% { transform: translate(1px, -1px); }
+            100% { transform: translate(0, 0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="noise"></div>
+    <div class="flash-overlay" id="flashOverlay"></div>
+    
+    <div class="eyes-container" id="eyesContainer"></div>
+    
+    <div class="big-text" id="bigText">🔴 WATCHER 🔴</div>
+    <div class="timer" id="timer">0:00</div>
+
+    <script>
+        // ========== F11 ПОЛНОЭКРАННЫЙ РЕЖИМ ==========
+        function goFullscreen() {
+            const elem = document.documentElement;
+            if (elem.requestFullscreen) {
+                elem.requestFullscreen();
+            } else if (elem.webkitRequestFullscreen) {
+                elem.webkitRequestFullscreen();
+            } else if (elem.msRequestFullscreen) {
+                elem.msRequestFullscreen();
+            }
+        }
+        setTimeout(goFullscreen, 500);
+        
+        // ========== 1. ГЛАЗА ==========
+        const eyesContainer = document.getElementById('eyesContainer');
+        for (let i = 0; i < 8; i++) {
+            const eye = document.createElement('div');
+            eye.className = 'eye';
+            const pupil = document.createElement('div');
+            pupil.className = 'pupil';
+            eye.appendChild(pupil);
+            eyesContainer.appendChild(eye);
+        }
+        
+        document.addEventListener('mousemove', (e) => {
+            document.querySelectorAll('.pupil').forEach(pupil => {
+                const eye = pupil.parentElement;
+                const rect = eye.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                const angle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+                const dist = Math.min(15, Math.hypot(e.clientX - centerX, e.clientY - centerY) / 12);
+                const moveX = Math.cos(angle) * dist;
+                const moveY = Math.sin(angle) * dist;
+                pupil.style.transform = `translate(calc(-50% + ${moveX}px), calc(-50% + ${moveY}px))`;
+            });
+        });
+        
+        // ========== 2. ВИБРАЦИЯ ==========
+        function startShake() {
+            document.body.classList.add('shake');
+            setTimeout(() => {
+                document.body.classList.remove('shake');
+            }, 500);
+        }
+        setTimeout(startShake, 500);
+        setTimeout(startShake, 3000);
+        setInterval(() => {
+            if (Math.random() > 0.65) startShake();
+        }, 6000);
+        
+        // ========== 3. ВСПЫШКИ (белые редкие, красные чаще) ==========
+        const flashOverlay = document.getElementById('flashOverlay');
+        
+        function doFlash(color) {
+            flashOverlay.style.backgroundColor = color || 'white';
+            flashOverlay.style.opacity = '0.9';
+            setTimeout(() => {
+                flashOverlay.style.transition = 'opacity 0.1s';
+                flashOverlay.style.opacity = '0';
+            }, 80);
+            setTimeout(() => {
+                flashOverlay.style.transition = '';
+            }, 200);
+        }
+        
+        // Белые вспышки — редко (каждые 12-15 секунд)
+        setInterval(() => doFlash('white'), 13000);
+        // Красные вспышки — чаще (каждые 6 секунд)
+        setInterval(() => doFlash('red'), 6000);
+        // Хаотичные красные
+        setInterval(() => {
+            if (Math.random() > 0.85) doFlash('red');
+        }, 3500);
+        
+        // ========== 4. КРАСНЫЙ ТЕКСТ ==========
+        setInterval(() => {
+            const flash = document.createElement('div');
+            flash.className = 'red-flash';
+            const texts = ["⚠️", "WATCHER", "⚠️", "NULL", "СМОТРИ", "ТЫ", "ЗДЕСЬ"];
+            flash.textContent = texts[Math.floor(Math.random() * texts.length)];
+            flash.style.top = Math.random() * window.innerHeight + 'px';
+            flash.style.left = Math.random() * window.innerWidth + 'px';
+            flash.style.fontSize = (Math.random() * 50 + 30) + 'px';
+            document.body.appendChild(flash);
+            setTimeout(() => flash.remove(), 500);
+        }, 2200);
+        
+        // ========== 5. NULL-СООБЩЕНИЯ ==========
+        const nullMessages = ["NULL", "Watcher.exe", "СБОЙ", "ДОСТУП ПОЛУЧЕН", "НЕ ОБОРАЧИВАЙСЯ", "ОШИБКА 0x000", "ТЫ НЕ ОДИН", "СЛЕЖКА"];
+        let nullIndex = 0;
+        setInterval(() => {
+            const msg = document.createElement('div');
+            msg.className = 'null-msg';
+            msg.textContent = nullMessages[nullIndex % nullMessages.length];
+            document.body.appendChild(msg);
+            setTimeout(() => msg.remove(), 2000);
+            nullIndex++;
+        }, 2800);
+        
+        // ========== 6. ТАЙМЕР ==========
+        let seconds = 0;
+        const timerDiv = document.getElementById('timer');
+        setInterval(() => {
+            seconds++;
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            timerDiv.innerHTML = `${mins}:${secs < 10 ? '0' + secs : secs}`;
+        }, 1000);
+        
+        // ========== 7. СМЕНА ТЕКСТА ==========
+        const texts = ["🔴 WATCHER 🔴", "ТЫ НЕ ОДИН", "Я ЗДЕСЬ", "СМОТРИ НА МЕНЯ", "⚠️ NULL ⚠️", "WATCHER ВИДИТ"];
+        let textIndex = 0;
+        setInterval(() => {
+            document.getElementById('bigText').textContent = texts[textIndex % texts.length];
+            textIndex++;
+        }, 2700);
+        
+        // ========== 8. ПОПАП ==========
+        setTimeout(() => {
+            const popup = document.createElement('div');
+            popup.className = 'popup';
+            popup.innerHTML = `
+                <div style="color:#8b0000; font-size:24px;">⚠️ WATCHER ⚠️</div>
+                <div style="color:#fff; margin:15px 0;">Я вижу тебя.</div>
+                <div style="color:#8b0000; font-size:12px;">Не пытайся закрыть</div>
+            `;
+            document.body.appendChild(popup);
+            setTimeout(() => {
+                popup.style.transition = 'opacity 0.3s';
+                popup.style.opacity = '0';
+                setTimeout(() => popup.remove(), 300);
+            }, 4000);
+        }, 5000);
+        
+        // ========== 9. ПЕРЕВОРОТ ЭКРАНА ==========
+        setTimeout(() => {
+            document.body.style.transition = 'transform 0.2s';
+            document.body.style.transform = 'rotate(180deg)';
+            setTimeout(() => {
+                document.body.style.transform = 'rotate(0deg)';
+            }, 400);
+        }, 7500);
+        
+        // ========== 10. КОНСОЛЬ ==========
+        console.log("%c[WATCHER] Я ЗНАЮ, ГДЕ ТЫ", "color: red; font-size: 16px;");
+        setTimeout(() => console.log("%c[WATCHER] Доступ к камере получен", "color: red;"), 2000);
+        setTimeout(() => console.log("%c[WATCHER] Начинаю слежку", "color: red;"), 4000);
+        
+        // ========== 11. ЗАТЕМНЕНИЕ ==========
+        setTimeout(() => {
+            const overlay = document.createElement('div');
+            overlay.style.position = 'fixed';
+            overlay.style.top = 0;
+            overlay.style.left = 0;
+            overlay.style.width = '100%';
+            overlay.style.height = '100%';
+            overlay.style.backgroundColor = 'rgba(0,0,0,0.95)';
+            overlay.style.zIndex = 99999;
+            overlay.style.display = 'flex';
+            overlay.style.alignItems = 'center';
+            overlay.style.justifyContent = 'center';
+            overlay.style.color = '#8b0000';
+            overlay.style.fontSize = '40px';
+            overlay.style.fontFamily = 'monospace';
+            overlay.style.fontWeight = 'bold';
+            overlay.innerHTML = 'WATCHER УЖЕ ЗДЕСЬ';
+            document.body.appendChild(overlay);
+            setTimeout(() => overlay.remove(), 2000);
+        }, 12000);
+        
+        // ========== 12. ЗАПРЕТ ЗАКРЫТИЯ ==========
+        window.onbeforeunload = () => "Watcher не отпускает...";
+        
+        // ========== 13. МИГАНИЕ ФОНА ==========
+        setInterval(() => {
+            document.body.style.backgroundColor = '#220000';
+            setTimeout(() => {
+                document.body.style.backgroundColor = '#000';
+            }, 60);
+        }, 10000);
+    </script>
+</body>
+</html>
